@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parte de Guardias - Urgencias Lab</title>
+    <!-- Firebase App y Firestore (Versión Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+    <!-- XLSX para importar/exportar Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* ESTILOS DE LOGIN */
+        #loginOverlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 460px;
+            text-align: center;
+            max-height: 95vh;
+            overflow-y: auto;
+        }
+
+        .login-photo-container {
+            width: 100%;
+            height: 260px;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .login-photo-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: grayscale(100%) contrast(110%);
+            transition: filter 0.3s ease;
+        }
+
+        .login-photo-container img:hover {
+            filter: grayscale(0%) contrast(100%);
+        }
+
+        .login-card h2 {
+            margin-bottom: 5px;
+            color: #333;
+            font-size: 22px;
+        }
+
+        .login-card p {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 15px;
+        }
+
+        .memorial-quote {
+            font-style: italic;
+            color: #4a5568;
+            font-size: 13px;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .memorial-subtitle {
+            font-size: 11px;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .error-msg {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            margin-bottom: 15px;
+            display: none;
+            border: 1px solid #f5c6cb;
+        }
+
+        /* CONTENEDOR PRINCIPAL APP */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+            display: none;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            position: relative;
+        }
+
+        .btn-logout {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .banner-import {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 15px 30px;
+            text-align: center;
+            font-weight: 600;
+            display: none;
+        }
+
+        .banner-sync {
+            background: #cce5ff;
+            border: 1px solid #b3d9ff;
+            color: #004085;
+            padding: 12px 30px;
+            text-align: center;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .sync-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #004085;
+            border-radius: 50%;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            min-height: 600px;
+        }
+
+        .panel-izquierdo {
+            background: #f8f9fa;
+            padding: 30px;
+            border-right: 1px solid #e9ecef;
+            overflow-y: auto;
+            max-height: 800px;
+        }
+
+        .panel-derecho {
+            padding: 30px;
+            overflow-y: auto;
+            max-height: 800px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #333;
+            font-size: 14px;
+        }
+
+        input[type="date"],
+        input[type="text"],
+        input[type="password"],
+        input[type="file"],
+        select,
+        textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        input[type="date"]:focus,
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        input[type="file"]:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .turnos {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .turno-btn {
+            padding: 12px;
+            border: 2px solid #dee2e6;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 13px;
+        }
+
+        .turno-btn:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .turno-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: #667eea;
+        }
+
+        .categorias {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .categoria-btn {
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 12px;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .categoria-btn:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .categoria-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        #subcategoriasAparato {
+            background: linear-gradient(180deg, #ffffff 0%, #f7f8ff 100%);
+            border: 1px solid #e3e7f7;
+            border-radius: 14px;
+            padding: 16px;
+            margin-top: -4px;
+            box-shadow: 0 6px 18px rgba(55, 65, 81, 0.07);
+            display: none;
+            margin-bottom: 20px;
+        }
+
+        .subcategorias-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 9px;
+        }
+
+        .subcategoria-btn {
+            position: relative;
+            min-height: 45px;
+            padding: 8px 10px;
+            border: 1.5px solid #dfe3ef;
+            background: #fff;
+            color: #374151;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 12px;
+            font-weight: 500;
+            text-align: center;
+        }
+
+        .subcategoria-btn:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .subcategoria-btn.active {
+            background: #667eea;
+            border-color: #667eea;
+            color: white;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e9ecef;
+            color: #333;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .btn-info {
+            background: #17a2b8;
+            color: white;
+        }
+
+        .btn-info:hover {
+            background: #138496;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .button-group .btn {
+            flex: 1;
+            min-width: 120px;
+            padding: 10px;
+            font-size: 12px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 26px;
+            font-weight: bold;
+            display: block;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        .filtros-header {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+        }
+
+        .filtro-group {
+            flex: 1;
+            min-width: 150px;
+        }
+
+        .filtro-group label {
+            margin-bottom: 5px;
+            font-size: 12px;
+        }
+
+        .acciones-masivas {
+            background: #f1f3f5;
+            padding: 10px 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+        }
+
+        .tarjeta-incidencia {
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .tarjeta-incidencia:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .tarjeta-incidencia.cerrado {
+            background: #f8f9fa;
+            opacity: 0.8;
+        }
+
+        .tarjeta-select-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+        }
+
+        .tarjeta-select-container input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .tarjeta-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-right: 30px;
+        }
+
+        .tarjeta-fecha {
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .tarjeta-turno {
+            color: #667eea;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .tarjeta-estado {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 25px;
+        }
+
+        .estado-pendiente {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .estado-cerrado {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .tarjeta-persona {
+            color: #0066cc;
+            font-weight: 500;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+
+        .tarjeta-categoria {
+            background: #e3f2fd;
+            color: #1565c0;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-block;
+        }
+
+        .tarjeta-subcategoria {
+            background: #f3e5f5;
+            color: #6a1b9a;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin: 8px 0;
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-block;
+        }
+
+        .tarjeta-peticion {
+            background: #c8e6c9;
+            color: #2e7d32;
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin: 8px 0;
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-block;
+        }
+
+        .tarjeta-descripcion {
+            color: #333;
+            margin: 12px 0 8px 0;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .tarjeta-comentarios {
+            background: #fff9e6;
+            border-left: 3px solid #ffc107;
+            color: #856404;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin: 8px 0;
+            font-size: 12px;
+        }
+
+        .botones-accion {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .btn-small {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .btn-edit {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-delete {
+            background: #dc3545;
+            color: white;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            font-size: 18px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .config-section {
+            background: #f0f4ff;
+            border: 1px solid #e0e7ff;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 12px;
+        }
+
+        .config-section.success {
+            background: #f0fff4;
+            border-color: #9ae6b4;
+            color: #22543d;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+        }
+
+        /* ===== TEMA CLÍNICO ===== */
+        :root{--navy:#0f2b46;--teal:#0e7c86;--teal-d:#0a5f67;--teal-l:#e6f4f5;--bg:#eef2f6;--line:#d9e1e8;--ink:#1c2b39;--muted:#5b6b7a;--ok:#1b7a4b;--warn:#c26a0a;--bad:#b42318}
+        body{background:var(--bg);color:var(--ink);padding:24px;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+        #loginOverlay{background:linear-gradient(160deg,#0f2b46 0%,#0e5f6b 100%)}
+        .login-card{border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+        .login-card h2{color:var(--navy);font-size:20px}
+        .login-photo-container{border-radius:6px}
+        .container{border-radius:10px;border:1px solid var(--line);box-shadow:0 1px 3px rgba(15,43,70,.08),0 12px 32px rgba(15,43,70,.08)}
+        .header{background:var(--navy);padding:16px 28px;text-align:left;display:flex;align-items:center;gap:14px;border-bottom:3px solid var(--teal)}
+        .header h1{font-size:20px;font-weight:600;margin:0;letter-spacing:.2px}
+        .header p{font-size:12px;opacity:.75;margin:2px 0 0}
+        .brand-icon{width:34px;height:34px;color:#7fd3da;flex:none}
+        .header-user{margin-left:auto;display:flex;gap:10px;align-items:center}
+        .user-chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+        .user-chip:hover{background:rgba(255,255,255,.18)}
+        .btn-logout{position:static;background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;padding:7px 14px;font-family:inherit}
+        .btn-logout:hover{background:rgba(255,255,255,.12)}
+        .banner-sync{background:#f1f6f9;color:var(--muted);border-bottom:1px solid var(--line);font-size:12px;padding:7px 28px}
+        .sync-indicator{background:var(--ok)}
+        .banner-import{background:#e3f4ea;color:#135c37;border-bottom:1px solid #b7e0c6}
+        .panel-izquierdo{background:#f7f9fb;padding:24px;border-right:1px solid var(--line)}
+        .panel-derecho{padding:24px}
+        .panel-izquierdo h3,.panel-derecho h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--navy);padding-bottom:10px;border-bottom:1px solid var(--line)}
+        label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+        input[type="date"],input[type="text"],input[type="email"],input[type="password"],select,textarea{background:#fff;border:1px solid var(--line);border-radius:6px;color:var(--ink);width:100%;padding:10px 12px;font-family:inherit;font-size:14px}
+        input[type="email"]:focus,input[type="date"]:focus,input[type="text"]:focus,input[type="password"]:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,124,134,.15)}
+        #persona[readonly]{background:var(--bg);color:var(--navy);font-weight:600}
+        .turno-btn,.categoria-btn,.subcategoria-btn,.edit-turno-btn,.edit-categoria-btn,.edit-subcategoria-btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;font-weight:500;font-size:13px;padding:10px;min-height:0;cursor:pointer;transition:all .15s;font-family:inherit}
+        .turno-btn:hover,.categoria-btn:hover,.subcategoria-btn:hover,.edit-turno-btn:hover,.edit-categoria-btn:hover,.edit-subcategoria-btn:hover{border-color:var(--teal);background:var(--teal-l)}
+        .turno-btn.active,.categoria-btn.active,.subcategoria-btn.active,.edit-turno-btn.active,.edit-categoria-btn.active,.edit-subcategoria-btn.active{background:var(--teal);border-color:var(--teal);color:#fff}
+        #subcategoriasAparato{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:none}
+        .btn{border-radius:6px;letter-spacing:.2px;font-family:inherit}
+        .btn-primary{background:var(--teal);color:#fff}
+        .btn-primary:hover{background:var(--teal-d);transform:none;box-shadow:none}
+        .btn-secondary{background:#fff;color:var(--muted);border:1px solid var(--line)}
+        .btn-success,.btn-info{background:#fff;color:var(--navy);border:1px solid var(--line)}
+        .btn-success:hover,.btn-info:hover{background:var(--teal-l);border-color:var(--teal);transform:none;box-shadow:none}
+        .btn-danger{background:#fff;color:var(--bad);border:1px solid #f0c4c0}
+        .btn-danger:hover{background:#fdecea;transform:none;box-shadow:none}
+        .stat-box{background:#fff;color:var(--navy);border:1px solid var(--line);border-left:4px solid var(--teal);text-align:left;padding:12px 14px}
+        .stat-box:nth-child(2){border-left-color:var(--warn)}
+        .stat-number{color:var(--navy);font-weight:700}
+        .stat-label{opacity:1;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+        .acciones-masivas{background:#f7f9fb;border:1px solid var(--line);border-radius:6px}
+        .tarjeta-incidencia{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;padding:16px 18px;box-shadow:none}
+        .tarjeta-incidencia:hover{box-shadow:0 3px 10px rgba(15,43,70,.08)}
+        .tarjeta-incidencia.cerrado{border-left-color:var(--ok);background:#fbfcfd;opacity:1}
+        .tarjeta-fecha{color:var(--navy)}
+        .tarjeta-turno{color:var(--muted)}
+        .estado-pendiente{background:#fff4e0;color:#8a4b06}
+        .estado-cerrado{background:#e3f4ea;color:#135c37}
+        .tarjeta-persona{color:var(--muted)}
+        .tarjeta-persona strong{color:var(--navy)}
+        .tarjeta-categoria{background:var(--teal-l);color:var(--teal-d)}
+        .tarjeta-subcategoria,.tarjeta-peticion{background:var(--bg);color:var(--navy)}
+        .tarjeta-peticion{font-family:ui-monospace,Menlo,Consolas,monospace}
+        .tarjeta-descripcion{color:var(--ink)}
+        .tarjeta-comentarios{background:#f7f9fb;border-left:3px solid #9fb3c4;color:var(--muted)}
+        .btn-small{border-radius:5px;font-family:inherit}
+        .btn-edit{background:#fff;color:var(--teal-d);border:1px solid var(--teal)}
+        .btn-edit:hover{background:var(--teal-l)}
+        .btn-delete{background:#fff;color:var(--bad);border:1px solid #f0c4c0}
+        .btn-delete:hover{background:#fdecea}
+        .modal{background:rgba(15,43,70,.55)}
+        .modal-content{border-radius:10px}
+        .modal-header{color:var(--navy);border-bottom:2px solid var(--teal)}
+        .perfil-ayuda{color:var(--muted);font-size:13px;margin-bottom:16px}
+        .config-section{background:#f1f6f9;border-color:var(--line);color:var(--muted)}
+        .config-section.success{background:#e3f4ea;border-color:#b7e0c6;color:#135c37}
+        .loading{color:var(--muted)}
+        .popup-reciente{position:fixed;right:20px;bottom:20px;width:360px;max-width:calc(100vw - 24px);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,43,70,.28);z-index:900;overflow:hidden;font-size:13px}
+        .popup-reciente.min{width:250px}
+        .popup-reciente.min .popup-body{display:none}
+        .popup-head{display:flex;align-items:center;gap:8px;background:var(--navy);color:#fff;padding:10px 12px;cursor:pointer;border-bottom:2px solid var(--teal)}
+        .popup-titulo{font-weight:600;flex:1}
+        .popup-badge{background:var(--warn);color:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700}
+        .popup-badge.cero{background:var(--ok)}
+        .popup-min{background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;width:24px;height:24px;cursor:pointer;line-height:1;font-size:16px;font-family:inherit}
+        .popup-tabs{display:flex;background:#f7f9fb;border-bottom:1px solid var(--line)}
+        .popup-tab{flex:1;padding:9px;border:none;border-bottom:2px solid transparent;background:transparent;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;font-family:inherit}
+        .popup-tab.active{color:var(--teal-d);border-bottom-color:var(--teal);background:#fff}
+        .popup-tab span{background:var(--bg);border-radius:999px;padding:0 7px;margin-left:4px}
+        .popup-lista{max-height:min(50vh,360px);overflow-y:auto}
+        .popup-item{padding:10px 12px;border-bottom:1px solid #edf1f5;border-left:3px solid var(--warn);cursor:pointer}
+        .popup-item.cerrado{border-left-color:var(--ok)}
+        .popup-item:hover{background:var(--teal-l)}
+        .popup-item-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:2px;font-weight:600}
+        .popup-estado.pend{color:#8a4b06}.popup-estado.ok{color:#135c37}
+        .popup-item-meta{font-size:11px;color:var(--muted);margin-bottom:3px}
+        .popup-item-desc{color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+        .popup-vacio{padding:20px;text-align:center;color:var(--muted)}
+        @media (max-width:900px){.popup-reciente{right:10px;bottom:10px}}
+        @media (max-width:900px){body{padding:0}.container{border-radius:0}.main-content{grid-template-columns:1fr}.panel-izquierdo,.panel-derecho{max-height:none}.header{flex-wrap:wrap}.header-user{margin-left:0;width:100%}}
+
+        /* ===== SUBSUBCATEGORÍAS, AUDITORÍA Y FILTROS (portado de la versión publicada) ===== */
+        .subsub-bloque{background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:10px}
+        .subsub-bloque label{font-size:11px;margin-bottom:8px}
+        .subsub-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+        .subsubcategoria-btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;font-weight:500;font-size:12px;padding:8px 10px;cursor:pointer;transition:all .15s;font-family:inherit}
+        .subsubcategoria-btn:hover{border-color:var(--teal);background:var(--teal-l)}
+        .subsubcategoria-btn.active{background:var(--teal);border-color:var(--teal);color:#fff}
+        .subsub-nota{font-size:11px;color:var(--muted);margin-top:8px}
+        .tarjeta-subsubcategoria{background:var(--teal-l);color:var(--teal-d);padding:4px 8px;border-radius:4px;margin:8px 0 8px 6px;font-size:12px;font-weight:500;display:inline-block}
+        .tarjeta-auditoria{font-size:11px;color:var(--muted);margin-top:4px}
+        .user-info{background:#f7f9fb;border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6}
+        .bar-fila{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}.bar-fila span:first-child{width:34%;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .bar-fila i{display:block;height:10px;background:var(--teal);border-radius:3px}.bar-fila b{font-weight:600;color:var(--navy)}
+        .modal-content.ancho{max-width:760px}.stat-sec{margin:16px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--navy);font-weight:700}
+        .chip{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:11px;margin:0 6px 6px 0;cursor:pointer;color:var(--muted);font-family:inherit}.chip:hover{border-color:var(--teal);color:var(--teal-d)}
+        .hist{font-size:11px;color:var(--muted);line-height:1.5;max-height:110px;overflow:auto;margin-bottom:12px}
+        .fila-pap{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;font-size:12px}.fila-pap .botones-accion{margin-top:6px}
+        @media print{body.print-relevo>*:not(#relevoModal){display:none!important}body.print-relevo{background:#fff;padding:0}body.print-relevo #relevoModal{position:static;display:block;background:none}body.print-relevo .modal-content{max-height:none;box-shadow:none;max-width:none;width:100%}.no-print{display:none!important}}
+    </style>
+</head>
+<body>
+
+    <!-- PANTALLA DE LOGIN -->
+    <div id="loginOverlay">
+        <div class="login-card">
+            <!-- FOTO EN BLANCO Y NEGRO (MÁS GRANDE) -->
+            <div class="login-photo-container">
+                <img src="1199b6b8-32bf-4731-bbbe-478b46393631.jpg" alt="En memoria de los resis">
+            </div>
+            
+            <p class="memorial-quote">“Podrás salir de Basurto, pero Basurto nunca saldrá de ti”</p>
+            <p class="memorial-subtitle">En memoria de los resis</p>
+
+            <h2>🔒 Acceso al sistema</h2>
+            <p>Parte de Guardias - Urgencias Lab</p>
+            <div id="loginError" class="error-msg"></div>
+            <form id="loginForm">
+                <div class="form-group" style="text-align: left;">
+                    <label for="usuario">Correo electrónico</label>
+                    <input type="email" id="usuario" required autocomplete="username" placeholder="tu.correo@ejemplo.com">
+                </div>
+                <div class="form-group" style="text-align: left;">
+                    <label for="contraseña">Contraseña</label>
+                    <input type="password" id="contraseña" required autocomplete="current-password" placeholder="Introduce contraseña">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Entrar al Sistema</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN -->
+    <div class="container" id="appContainer">
+        <!-- HEADER -->
+        <div class="header">
+            <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3"/><path d="M7.5 15h9"/></svg>
+            <div class="brand">
+                <h1>Parte de Guardias</h1>
+                <p>Laboratorio de Urgencias · Registro de incidencias</p>
+            </div>
+            <div class="header-user">
+                <button class="user-chip" onclick="abrirPerfil(false)" title="Cambiar nombre"><span id="usuarioActual"></span></button>
+                <button class="btn-logout" onclick="cerrarSesion()">🚪 Cerrar sesión</button>
+            </div>
+        </div>
+
+        <!-- BANNER SINCRONIZACIÓN -->
+        <div class="banner-sync">
+            <span class="sync-indicator"></span>
+            Sincronización en tiempo real activa
+        </div>
+
+        <!-- BANNER IMPORTACIÓN -->
+        <div id="bannerImport" class="banner-import">
+            ✅ Datos importados correctamente y guardados en la nube
+        </div>
+
+        <!-- CONTENIDO PRINCIPAL -->
+        <div class="main-content">
+            <!-- PANEL IZQUIERDO: FORMULARIO -->
+            <div class="panel-izquierdo">
+                <div id="firebaseConfig" class="config-section">
+                    ⚠️ Conectando con la base de datos...
+                </div>
+
+                <h3 style="margin-bottom: 20px;">📝 Registrar Incidencia</h3>
+                
+                <div class="form-group">
+                    <label for="fecha">📅 Fecha</label>
+                    <input type="date" id="fecha" required>
+                </div>
+
+                <div class="form-group">
+                    <label>🕐 Turno</label>
+                    <div class="turnos" id="turnosContainer">
+                        <button type="button" class="turno-btn" data-turno="Mañana">🌅 Mañana</button>
+                        <button type="button" class="turno-btn" data-turno="Tarde">☀️ Tarde</button>
+                        <button type="button" class="turno-btn" data-turno="Noche">🌙 Noche</button>
+                        <button type="button" class="turno-btn" data-turno="24h">📅 24h</button>
+                        <button type="button" class="turno-btn" data-turno="Finde Mañana">🌞 Finde M.</button>
+                        <button type="button" class="turno-btn" data-turno="Finde Noche">⭐ Finde N.</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="persona">👤 Registrado por</label>
+                    <input type="text" id="persona" readonly placeholder="Identificando usuario...">
+                </div>
+
+                <div class="form-group">
+                    <label>📌 Categoría</label>
+                    <div class="categorias" id="categoriasContainer">
+                        <button type="button" class="categoria-btn" data-categoria="Aparato">⚙️ Aparato</button>
+                        <button type="button" class="categoria-btn" data-categoria="Analítica">🧪 Analítica</button>
+                        <button type="button" class="categoria-btn" data-categoria="Informática">💻 Informática</button>
+                        <button type="button" class="categoria-btn" data-categoria="Mantenimiento/Giroa">🔧 Mto./Giroa</button>
+                        <button type="button" class="categoria-btn" data-categoria="Otro">📌 Otro</button>
+                    </div>
+                </div>
+
+                <div id="subcategoriasAparato">
+                    <label style="color: #4f46e5; margin-bottom: 10px;">⚙️ Selecciona subcategoría</label>
+                    <div class="subcategorias-grid">
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Cadena">Cadena</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Sysmex">Sysmex</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Coagulación">Coagulación</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Orinas">Orinas</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Drogas">Drogas</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Gasómetros">Gasómetros</button>
+                        <button type="button" class="subcategoria-btn" data-subcategoria="Otro">Otro</button>
+                    </div>
+                    <div id="subsubForm"></div>
+                </div>
+
+                <div class="form-group" id="numeroPeticionDiv" style="display: none;">
+                    <label for="numeroPeticion">🔢 Número de Petición</label>
+                    <input type="text" id="numeroPeticion" placeholder="Ej: 50416297">
+                </div>
+
+                <div class="form-group">
+                    <label for="descripcion">📄 Descripción</label>
+                    <textarea id="descripcion" required placeholder="Describe la incidencia..."></textarea>
+                    <div id="plantillas" style="margin-top:8px"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="comentarios">💬 Comentarios (opcional)</label>
+                    <textarea id="comentarios" placeholder="Comentarios adicionales..."></textarea>
+                </div>
+
+                <button class="btn btn-primary" style="width: 100%; margin-bottom: 20px;" onclick="guardarIncidencia()">
+                    ✅ Guardar Incidencia
+                </button>
+
+                <div class="button-group">
+                    <button class="btn btn-success" onclick="exportarExcel()">📊 Exportar</button>
+                    <button class="btn btn-info" onclick="document.getElementById('importFile').click()">📥 Importar</button>
+                    <input type="file" id="importFile" accept=".xlsx,.xls,.csv" style="display: none;" onchange="importarExcel(event)">
+                    <button class="btn btn-success" onclick="exportarExcel(estadoApp.visibles)">📊 Exportar filtradas</button>
+                    <button class="btn btn-info" onclick="abrirRelevo()">📋 Relevo</button>
+                    <button class="btn btn-secondary" onclick="abrirPapelera()">♻️ Papelera</button>
+                </div>
+
+                <!-- NUEVO BOTÓN PARA ELIMINAR TODAS LAS INCIDENCIAS -->
+                <div style="margin-bottom: 20px;">
+                    <button id="btnEliminarTodas" class="btn btn-danger" style="width: 100%;" onclick="eliminarTodasLasIncidencias()">
+                        🗑️ Eliminar todas las incidencias
+                    </button>
+                </div>
+
+                <div class="stats">
+                    <div class="stat-box">
+                        <span class="stat-number" id="statTotal">0</span>
+                        <span class="stat-label">Total</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-number" id="statPendiente">0</span>
+                        <span class="stat-label">Pendientes</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL DERECHO: LISTA DE INCIDENCIAS -->
+            <div class="panel-derecho">
+                <h3 style="margin-bottom: 20px;">📋 Incidencias <button class="btn-small btn-edit" style="float:right;text-transform:none" onclick="abrirStats()">📈 Estadísticas</button></h3>
+
+                <div class="filtros-header">
+                    <div class="filtro-group">
+                        <label>🔍 Buscar</label>
+                        <input type="text" id="filtroSearch" placeholder="Descripción, persona, nº de petición..." oninput="renderizar()">
+                    </div>
+                    <div class="filtro-group">
+                        <label>🔄 Ordenar</label>
+                        <select id="filtroOrdenacion" onchange="renderizar()">
+                            <option value="reciente">Más reciente</option>
+                            <option value="antigua">Más antigua</option>
+                        </select>
+                    </div>
+                    <div class="filtro-group">
+                        <label>📊 Estado</label>
+                        <select id="filtroEstado" onchange="renderizar()">
+                            <option value="">Todos</option>
+                            <option value="PENDIENTE">Pendientes</option>
+                            <option value="CERRADO">Cerrados</option>
+                        </select>
+                    </div>
+                    <div class="filtro-group">
+                        <label>📌 Categoría</label>
+                        <select id="filtroCategoria" onchange="actualizarFiltroSubcategoria(); renderizar()">
+                            <option value="">Todas</option>
+                            <option value="Aparato">⚙️ Aparato</option>
+                            <option value="Analítica">🧪 Analítica</option>
+                            <option value="Informática">💻 Informática</option>
+                            <option value="Mantenimiento/Giroa">🔧 Mto./Giroa</option>
+                            <option value="Otro">📌 Otro</option>
+                        </select>
+                    </div>
+                    <div class="filtro-group" id="filtroSubcategoriaDiv" style="display: none;">
+                        <label>⚙️ Subcategoría</label>
+                        <select id="filtroSubcategoria" onchange="actualizarFiltroSubsubcategoria(); renderizar()">
+                            <option value="">Todas</option>
+                            <option value="Cadena">Cadena</option>
+                            <option value="Sysmex">Sysmex</option>
+                            <option value="Coagulación">Coagulación</option>
+                            <option value="Orinas">Orinas</option>
+                            <option value="Drogas">Drogas</option>
+                            <option value="Gasómetros">Gasómetros</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="filtro-group" id="filtroSubsubcategoriaDiv" style="display: none;">
+                        <label>🔹 Equipo / tipo</label>
+                        <select id="filtroSubsubcategoria" onchange="renderizar()">
+                            <option value="">Todos</option>
+                        </select>
+                    </div>
+                    <div class="filtro-group"><label>📅 Desde</label><input type="date" id="filtroDesde" onchange="renderizar()"></div>
+                    <div class="filtro-group"><label>📅 Hasta</label><input type="date" id="filtroHasta" onchange="renderizar()"></div>
+                </div>
+
+                <!-- BARRA DE ACCIÓN MASIVA PARA BORRAR -->
+                <div class="acciones-masivas">
+                    <div>
+                        <input type="checkbox" id="seleccionarTodo" onclick="toggleSeleccionarTodo(this)"> 
+                        <label for="seleccionarTodo" style="display:inline; font-weight:500; cursor:pointer;">Seleccionar visibles</label>
+                    </div>
+                    <button class="btn-small btn-delete" onclick="eliminarSeleccionadas()">🗑️ Eliminar seleccionadas</button>
+                </div>
+
+                <div id="incidenciasList">
+                    <div class="loading">Cargando incidencias...</div>
+                </div>
+                <button id="btnMas" class="btn btn-secondary" style="width:100%;display:none" onclick="estadoApp.paginas++;renderizar()">Mostrar más</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DESPLEGABLE: INCIDENCIAS DE LOS ÚLTIMOS 3 DÍAS -->
+    <div id="popupReciente" class="popup-reciente" style="display: none;">
+        <div class="popup-head" onclick="togglePopup()">
+            <span class="popup-titulo">🕒 Últimos 3 días</span>
+            <span class="popup-badge" id="popupBadge">0</span>
+            <button type="button" class="popup-min" id="popupMinBtn" aria-label="Minimizar o ampliar" onclick="event.stopPropagation(); togglePopup()">–</button>
+        </div>
+        <div class="popup-body">
+            <div class="popup-tabs">
+                <button type="button" class="popup-tab active" id="tabAbiertas" onclick="cambiarTabPopup('abiertas')">Abiertas <span id="cntAbiertas">0</span></button>
+                <button type="button" class="popup-tab" id="tabTodas" onclick="cambiarTabPopup('todas')">Todas <span id="cntTodas">0</span></button>
+            </div>
+            <div class="popup-lista" id="popupLista"></div>
+        </div>
+    </div>
+
+    <div id="statsModal" class="modal"><div class="modal-content ancho"><div class="modal-header">📈 Estadísticas</div>
+        <select id="statsPeriodo" onchange="renderStats()" style="margin-bottom:8px"><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="365" selected>Últimos 12 meses</option><option value="0">Todo el histórico</option></select>
+        <div id="statsBody"></div><button class="btn btn-secondary" style="width:100%;margin-top:14px" onclick="document.getElementById('statsModal').classList.remove('active')">Cerrar</button></div></div>
+    <div id="relevoModal" class="modal"><div class="modal-content ancho"><div class="modal-header">📋 Relevo de guardia</div>
+        <div id="relevoBody"></div><div class="no-print" style="margin-top:14px"><button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="imprimirRelevo()">🖨️ Imprimir / guardar PDF</button><button class="btn btn-secondary" style="width:100%" onclick="document.getElementById('relevoModal').classList.remove('active')">Cerrar</button></div></div></div>
+    <div id="papeleraModal" class="modal"><div class="modal-content ancho"><div class="modal-header">♻️ Papelera</div>
+        <div id="papeleraBody"></div><button class="btn btn-secondary" style="width:100%;margin-top:14px" onclick="document.getElementById('papeleraModal').classList.remove('active')">Cerrar</button></div></div>
+
+    <!-- MODAL DE IDENTIFICACIÓN -->
+    <div id="perfilModal" class="modal">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header">Identificación del usuario</div>
+            <form onsubmit="guardarPerfil(event)">
+                <p class="perfil-ayuda">Indica tu nombre. Aparecerá como autor de las incidencias que registres con esta cuenta.</p>
+                <div class="form-group">
+                    <label for="perfilNombre">Nombre</label>
+                    <input type="text" id="perfilNombre" list="listaNombres" required maxlength="40" autocomplete="off">
+                    <datalist id="listaNombres"><option value="Alex"><option value="Amaya"><option value="Lara"><option value="Alaitz"><option value="Elene"><option value="Laura"><option value="Edu"><option value="Residente"></datalist>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Guardar</button>
+                <button type="button" id="perfilCancelar" class="btn btn-secondary" style="width: 100%; margin-top: 8px;" onclick="document.getElementById('perfilModal').classList.remove('active')">Cancelar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE EDICIÓN -->
+    <div id="modalEdicion" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">✏️ Editar Incidencia</div>
+            <form id="formEdicion" onsubmit="guardarEdicion(event)">
+                <div class="form-group">
+                    <label for="editFecha">📅 Fecha</label>
+                    <input type="date" id="editFecha" required>
+                </div>
+
+                <div class="form-group">
+                    <label>⏰ Turno</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <button type="button" class="edit-turno-btn" data-turno="Mañana">Mañana</button>
+                        <button type="button" class="edit-turno-btn" data-turno="Tarde">Tarde</button>
+                        <button type="button" class="edit-turno-btn" data-turno="Noche">Noche</button>
+                        <button type="button" class="edit-turno-btn" data-turno="24h">24h</button>
+                        <button type="button" class="edit-turno-btn" data-turno="Finde Mañana">Finde M.</button>
+                        <button type="button" class="edit-turno-btn" data-turno="Finde Noche">Finde N.</button>
+                    </div>
+                    <input type="hidden" id="editTurno" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="editPersona">👤 Registrado por</label>
+                    <input type="text" id="editPersona" required maxlength="40">
+                </div>
+
+                <div class="form-group">
+                    <label>📌 Categoría</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <button type="button" class="edit-categoria-btn" data-categoria="Aparato">Aparato</button>
+                        <button type="button" class="edit-categoria-btn" data-categoria="Analítica">Analítica</button>
+                        <button type="button" class="edit-categoria-btn" data-categoria="Informática">Informática</button>
+                        <button type="button" class="edit-categoria-btn" data-categoria="Mantenimiento/Giroa">Mto/Giroa</button>
+                        <button type="button" class="edit-categoria-btn" data-categoria="Otro">Otro</button>
+                    </div>
+                    <input type="hidden" id="editCategoria" required>
+                </div>
+
+                <div class="form-group" id="editSubcategoriasAparatoDiv" style="display: none;">
+                    <label>⚙️ Subcategoría de Aparato</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Cadena">Cadena</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Sysmex">Sysmex</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Coagulación">Coagulación</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Orinas">Orinas</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Drogas">Drogas</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Gasómetros">Gasómetros</button>
+                        <button type="button" class="edit-subcategoria-btn" data-subcategoria="Otro">Otro</button>
+                    </div>
+                    <input type="hidden" id="editSubcategoria">
+                    <div id="editSubsubForm"></div>
+                </div>
+
+                <div class="form-group" id="editNumeroPeticionDiv" style="display: none;">
+                    <label for="editNumeroPeticion">🔢 Número de Petición</label>
+                    <input type="text" id="editNumeroPeticion" placeholder="Ej: 50416297">
+                </div>
+
+                <div class="form-group">
+                    <label for="editDescripcion">📄 Descripción</label>
+                    <textarea id="editDescripcion" required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="editComentarios">💬 Comentarios</label>
+                    <textarea id="editComentarios"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="editEstado">📊 Estado</label>
+                    <select id="editEstado" required>
+                        <option value="PENDIENTE">PENDIENTE</option>
+                        <option value="CERRADO">CERRADO</option>
+                    </select>
+                </div>
+
+                <div class="user-info" id="auditoriaInfo">
+                    <span id="infoCreada"></span><br>
+                    <span id="infoModificada"></span><br>
+                    <span id="infoCerrada" style="display:none;"></span>
+                </div>
+                <label>🕘 Historial de cambios</label><div class="hist" id="historialInfo"></div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-bottom: 10px;">✅ Guardar Cambios</button>
+                <button type="button" class="btn btn-secondary" style="width: 100%;" onclick="cerrarModal()">❌ Cancelar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- SCRIPT DE LÓGICA Y FIREBASE -->
+    <script>
+        // Configuración de Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyCrkTYQxXK1b5C1pDw-Tv2FnVfx-Ub5y64",
+            authDomain: "urgencias-lab.firebaseapp.com",
+            projectId: "urgencias-lab",
+            storageBucket: "urgencias-lab.firebasestorage.app",
+            messagingSenderId: "701654706691",
+            appId: "1:701654706691:web:fef04e664f560f3b5ebc36",
+            measurementId: "G-KGRHRJ07VG"
+        };
+
+        // Inicializar Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); // uso sin conexión
+        const ADMIN_EMAILS = [
+            'josemiguel.fernandezdiaz@osakidetza.eus',
+            'marcela.fernandezfernandez@osakidetza.eus',
+            'itziar.santosdiez@osakidetza.eus',
+            'alex.larruzeaibarra@osakidetza.eus'
+        ]; // correos con permiso para vaciar/eliminar definitivamente; vacío = todos
+        const esAdmin = () => !ADMIN_EMAILS.length || !!(estadoApp.usuario && ADMIN_EMAILS.includes((estadoApp.usuario.email || '').toLowerCase()));
+
+        let estadoApp = {
+            turnoSeleccionado: '',
+            categoriaSeleccionada: '',
+            subcategoriaSeleccionada: '',
+            nuevoSubsub: { proc: '', valor: '' },
+            paginas: 1, visibles: [], papelera: [],
+            editSubsub: { proc: '', valor: '' },
+            incidencias: [],
+            incidenciaEnEdicion: null,
+            usuario: null
+        };
+
+        // Función Auxiliar para formatear fecha de yyyy-mm-dd a dd/mm/aaaa
+        function formatearFecha(fechaStr) {
+            if (!fechaStr) return '';
+            const partes = fechaStr.split('-');
+            if (partes.length === 3) {
+                return `${partes[2]}/${partes[1]}/${partes[0]}`;
+            }
+            return fechaStr;
+        }
+
+        // ===== UTILIDADES =====
+        // Escapa texto antes de meterlo en innerHTML (evita inyección de HTML/JS)
+        function esc(valor) {
+            return String(valor ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        // Valores válidos (iguales a los del formulario)
+        const TURNOS = ['Mañana', 'Tarde', 'Noche', '24h', 'Finde Mañana', 'Finde Noche'];
+        const CATEGORIAS = ['Aparato', 'Analítica', 'Informática', 'Mantenimiento/Giroa', 'Otro'];
+        const ESTADOS = ['PENDIENTE', 'CERRADO'];
+
+        // Árbol de subcategorías de "Aparato" (Aparato > subcategoría > tipo/equipo > equipo)
+        const ARBOL_APARATO = {
+            'Cadena': {
+                etiqueta: 'Tipo de procedimiento:',
+                procedimientos: {
+                    'Rutina': ['ISE', 'C3', 'C4', 'F4'],
+                    'Urgencias': ['ISE', 'C1', 'C2', 'C5', 'F5'],
+                    'Preanalítica': []
+                }
+            },
+            'Sysmex': { etiqueta: 'Posición:', opciones: ['Izquierdo', 'Derecho'] },
+            'Coagulación': { etiqueta: 'Equipo:', opciones: ['Coagulómetro 1', 'Coagulómetro 2'] },
+            'Gasómetros': { etiqueta: 'Equipo:', opciones: ['Gasómetro 1', 'Gasómetro 2'] }
+        };
+
+        // En los registros de la versión anterior, para Cadena solo se guardaba el último nivel
+        // elegido (p. ej. "C3"). Esta función recupera el procedimiento a partir de él.
+        function procedimientoDe(inc) {
+            if (inc.subcategoria !== 'Cadena') return '';
+            if (inc.procedimiento) return inc.procedimiento;
+            const s = inc.subsubcategoria || '';
+            const procs = ARBOL_APARATO.Cadena.procedimientos;
+            if (procs[s]) return s;
+            const candidatos = Object.keys(procs).filter(p => procs[p].includes(s));
+            return candidatos.length === 1 ? candidatos[0] : '';
+        }
+
+        // Texto de las subsubcategorías para tarjetas y listados (p. ej. "Rutina › C3")
+        function etiquetaSubsub(inc) {
+            if (inc.categoria !== 'Aparato') return '';
+            const proc = procedimientoDe(inc);
+            const s = inc.subsubcategoria || '';
+            const partes = [];
+            if (proc) partes.push(proc);
+            if (s && s !== proc) partes.push(s);
+            return partes.join(' › ');
+        }
+
+        // Opciones del filtro "Equipo / tipo" según la subcategoría elegida
+        function opcionesFiltroSubsub(sub) {
+            const nodo = ARBOL_APARATO[sub];
+            if (!nodo) return [];
+            if (nodo.opciones) return nodo.opciones;
+            const procs = Object.keys(nodo.procedimientos);
+            const equipos = [...new Set(Object.values(nodo.procedimientos).flat())];
+            return procs.concat(equipos);
+        }
+
+        // Normaliza nombres antiguos que se hayan guardado con otra etiqueta
+        function normalizarTurno(t) {
+            const mapa = { 'Finde M.': 'Finde Mañana', 'Finde N.': 'Finde Noche' };
+            return mapa[t] || t;
+        }
+        function normalizarCategoria(c) {
+            return c === 'Mto/Giroa' ? 'Mantenimiento/Giroa' : c;
+        }
+
+        // Hora asociada a cada turno (para ordenar por fecha + turno)
+        function horaPorTurno(turno) {
+            if (turno === 'Tarde') return '17:00:00';
+            if (turno === 'Noche' || turno === 'Finde Noche') return '23:00:00';
+            return '12:00:00';
+        }
+
+        // Fecha local en formato yyyy-mm-dd (toISOString usa UTC y falla de madrugada)
+        function fechaLocalISO(d = new Date()) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Convierte lo que venga de Excel (texto dd/mm/aaaa, yyyy-mm-dd, ISO, número de serie o Date) a yyyy-mm-dd
+        function normalizarFecha(valor) {
+            if (valor === undefined || valor === null || valor === '') return fechaLocalISO();
+            if (valor instanceof Date && !isNaN(valor)) return fechaLocalISO(valor);
+            if (typeof valor === 'number') {
+                const d = new Date(Math.round((valor - 25569) * 86400 * 1000));
+                return d.toISOString().split('T')[0]; // los números de serie de Excel no llevan zona horaria
+            }
+            const t = String(valor).trim();
+            let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+            m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+            if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            return fechaLocalISO();
+        }
+
+        // Ejecuta operaciones de Firestore en lotes de 400 (el máximo es 500)
+        async function ejecutarEnLotes(items, accion) {
+            const TAM = 400;
+            for (let i = 0; i < items.length; i += TAM) {
+                const batch = db.batch();
+                items.slice(i, i + TAM).forEach(it => accion(batch, it));
+                await batch.commit();
+            }
+        }
+
+        // ===== AUTENTICACIÓN (Firebase Authentication) =====
+        let appIniciada = false;
+        let desuscribirNube = null;
+
+        function aplicarUsuario(u) {
+            const nombre = (u.displayName || '').trim();
+            estadoApp.usuario = { uid: u.uid, email: u.email, nombre };
+            document.getElementById('persona').value = nombre;
+            document.getElementById('usuarioActual').textContent = nombre || u.email;
+            const be = document.getElementById('btnEliminarTodas'); if (be) be.style.display = esAdmin() ? '' : 'none';
+        }
+
+        function abrirPerfil(obligatorio) {
+            document.getElementById('perfilNombre').value = (estadoApp.usuario && estadoApp.usuario.nombre) || '';
+            document.getElementById('perfilCancelar').style.display = obligatorio ? 'none' : 'block';
+            document.getElementById('perfilModal').classList.add('active');
+            document.getElementById('perfilNombre').focus();
+        }
+
+        async function guardarPerfil(e) {
+            e.preventDefault();
+            const nombre = document.getElementById('perfilNombre').value.trim();
+            if (!nombre) return;
+            try {
+                await auth.currentUser.updateProfile({ displayName: nombre });
+                aplicarUsuario(auth.currentUser);
+                document.getElementById('perfilModal').classList.remove('active');
+            } catch (err) {
+                alert('No se pudo guardar el nombre: ' + err.message);
+            }
+        }
+
+        function iniciarApp(user) {
+            if (appIniciada) return;
+            appIniciada = true;
+            aplicarUsuario(user);
+            mostrarApp();
+            if (!estadoApp.usuario.nombre) abrirPerfil(true);
+            configurarControles();
+            establecerFechaHoy();
+            sincronizarDatosNube();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const formularioLogin = document.getElementById('loginForm');
+            const errorDiv = document.getElementById('loginError');
+
+            formularioLogin.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = document.getElementById('usuario').value.trim();
+                const pass = document.getElementById('contraseña').value;
+                try {
+                    await auth.signInWithEmailAndPassword(email, pass);
+                    errorDiv.style.display = 'none';
+                } catch (err) {
+                    errorDiv.style.display = 'block';
+                    errorDiv.textContent = '❌ Correo o contraseña incorrectos';
+                    document.getElementById('contraseña').value = '';
+                    document.getElementById('contraseña').focus();
+                }
+            });
+
+            // Muestra la app solo si hay sesión real en Firebase
+            auth.onAuthStateChanged((user) => {
+                if (user) {
+                    iniciarApp(user);
+                } else {
+                    appIniciada = false;
+                    if (desuscribirNube) { desuscribirNube(); desuscribirNube = null; }
+                    estadoApp.incidencias = [];
+                    estadoApp.usuario = null;
+                    document.getElementById('popupReciente').style.display = 'none';
+                    document.getElementById('loginOverlay').style.display = 'flex';
+                    document.getElementById('appContainer').style.display = 'none';
+                }
+            });
+        });
+
+        function mostrarApp() {
+            restaurarPopup();
+            document.getElementById('loginOverlay').style.display = 'none';
+            document.getElementById('appContainer').style.display = 'block';
+        }
+
+        function cerrarSesion() {
+            auth.signOut().then(() => location.reload());
+        }
+
+        // ===== DESPLEGABLE DE LOS ÚLTIMOS 3 DÍAS (hoy y los 2 días anteriores) =====
+        let popupTab = 'abiertas';
+
+        function togglePopup() {
+            const el = document.getElementById('popupReciente');
+            const min = el.classList.toggle('min');
+            document.getElementById('popupMinBtn').textContent = min ? '+' : '–';
+            try { localStorage.setItem('popupMin', min ? '1' : '0'); } catch (e) {}
+        }
+
+        function restaurarPopup() {
+            let min = false;
+            try { min = localStorage.getItem('popupMin') === '1'; } catch (e) {}
+            const el = document.getElementById('popupReciente');
+            el.style.display = 'block';
+            el.classList.toggle('min', min);
+            document.getElementById('popupMinBtn').textContent = min ? '+' : '–';
+        }
+
+        function cambiarTabPopup(tab) {
+            popupTab = tab;
+            renderizarPopup();
+        }
+
+        function renderizarPopup() {
+            const lista = document.getElementById('popupLista');
+            if (!lista) return;
+            const limite = new Date();
+            limite.setDate(limite.getDate() - 2);
+            const desde = fechaLocalISO(limite);
+
+            const recientes = estadoApp.incidencias.filter(i => (i.fecha || '') >= desde);
+            const abiertas = recientes.filter(i => i.estado !== 'CERRADO');
+            const mostrar = (popupTab === 'abiertas' ? abiertas : recientes).slice().sort((a, b) =>
+                (new Date(b.fechaCreacion || b.fecha).getTime() || 0) - (new Date(a.fechaCreacion || a.fecha).getTime() || 0));
+
+            document.getElementById('cntAbiertas').textContent = abiertas.length;
+            document.getElementById('cntTodas').textContent = recientes.length;
+            const badge = document.getElementById('popupBadge');
+            badge.textContent = abiertas.length + (abiertas.length === 1 ? ' abierta' : ' abiertas');
+            badge.classList.toggle('cero', abiertas.length === 0);
+            document.getElementById('tabAbiertas').classList.toggle('active', popupTab === 'abiertas');
+            document.getElementById('tabTodas').classList.toggle('active', popupTab === 'todas');
+
+            if (mostrar.length === 0) {
+                lista.innerHTML = '<div class="popup-vacio">' + (popupTab === 'abiertas' ? 'Sin incidencias abiertas en los últimos 3 días' : 'Sin incidencias en los últimos 3 días') + '</div>';
+                return;
+            }
+            lista.innerHTML = mostrar.map(i => {
+                const cerrado = i.estado === 'CERRADO';
+                const subsubP = etiquetaSubsub(i);
+                const cat = esc(i.categoria) + (i.subcategoria ? ' / ' + esc(i.subcategoria) : '') + (subsubP ? ' / ' + esc(subsubP) : '');
+                return `<div class="popup-item ${cerrado ? 'cerrado' : ''}" onclick="abrirModal('${esc(i.id)}')" title="Abrir para editar">
+                    <div class="popup-item-top"><span>${esc(formatearFecha(i.fecha))} · ${esc(i.turno)}</span><span class="popup-estado ${cerrado ? 'ok' : 'pend'}">${esc(i.estado)}</span></div>
+                    <div class="popup-item-meta">${esc(i.persona)} · ${cat}</div>
+                    <div class="popup-item-desc">${esc(i.descripcion)}</div>
+                </div>`;
+            }).join('');
+        }
+
+        function establecerFechaHoy() {
+            const hoy = fechaLocalISO();
+            const inputFecha = document.getElementById('fecha');
+            if(inputFecha) inputFecha.value = hoy;
+            turnoAutomatico();
+        }
+
+        // ===== SUBSUBCATEGORÍAS (formulario y modal de edición) =====
+        function bloqueSubsub(modo, etiqueta, opciones, activo, nivel) {
+            return `<div class="subsub-bloque"><label>${esc(etiqueta)}</label><div class="subsub-grid">` +
+                opciones.map(v => `<button type="button" class="subsubcategoria-btn ${v === activo ? 'active' : ''}" data-v="${esc(v)}" onclick="elegirSubsub('${modo}','${nivel}',this.dataset.v)">${esc(v)}</button>`).join('') +
+                `</div></div>`;
+        }
+
+        function renderSubsub(modo, sub) {
+            const cont = document.getElementById(modo === 'edit' ? 'editSubsubForm' : 'subsubForm');
+            if (!cont) return;
+            const st = modo === 'edit' ? estadoApp.editSubsub : estadoApp.nuevoSubsub;
+            const nodo = ARBOL_APARATO[sub];
+            if (!nodo) { cont.innerHTML = ''; return; }
+            let html = '';
+            if (nodo.procedimientos) {
+                html += bloqueSubsub(modo, nodo.etiqueta, Object.keys(nodo.procedimientos), st.proc, 'proc');
+                const equipos = st.proc ? nodo.procedimientos[st.proc] : [];
+                if (equipos && equipos.length) html += bloqueSubsub(modo, 'Equipo:', equipos, st.valor, 'valor');
+                if (!st.proc && st.valor) html += `<div class="subsub-nota">Valor registrado anteriormente: <strong>${esc(st.valor)}</strong>. Elige el procedimiento para reasignarlo.</div>`;
+            } else {
+                html += bloqueSubsub(modo, nodo.etiqueta, nodo.opciones, st.valor, 'valor');
+            }
+            cont.innerHTML = html;
+        }
+
+        function elegirSubsub(modo, nivel, v) {
+            const st = modo === 'edit' ? estadoApp.editSubsub : estadoApp.nuevoSubsub;
+            const sub = modo === 'edit' ? document.getElementById('editSubcategoria').value : estadoApp.subcategoriaSeleccionada;
+            if (nivel === 'proc') {
+                st.proc = st.proc === v ? '' : v;
+                st.valor = st.proc;               // hasta elegir equipo, el último nivel es el procedimiento
+            } else {
+                st.valor = st.valor === v ? (st.proc || '') : v;
+            }
+            renderSubsub(modo, sub);
+        }
+
+        function configurarControles() {
+            document.querySelectorAll('.turno-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.turno-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    estadoApp.turnoSeleccionado = btn.dataset.turno;
+                });
+            });
+
+            document.querySelectorAll('.categoria-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.categoria-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    estadoApp.categoriaSeleccionada = btn.dataset.categoria;
+
+                    const subAparato = document.getElementById('subcategoriasAparato');
+                    const numPeticion = document.getElementById('numeroPeticionDiv');
+
+                    if (btn.dataset.categoria === 'Aparato') {
+                        subAparato.style.display = 'block';
+                    } else {
+                        subAparato.style.display = 'none';
+                        estadoApp.subcategoriaSeleccionada = '';
+                        estadoApp.nuevoSubsub = { proc: '', valor: '' };
+                        renderSubsub('form', '');
+                        document.querySelectorAll('.subcategoria-btn').forEach(b => b.classList.remove('active'));
+                    }
+
+                    if (btn.dataset.categoria === 'Analítica') {
+                        numPeticion.style.display = 'block';
+                    } else {
+                        numPeticion.style.display = 'none';
+                        document.getElementById('numeroPeticion').value = '';
+                    }
+                });
+            });
+
+            document.querySelectorAll('.subcategoria-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.subcategoria-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    estadoApp.subcategoriaSeleccionada = btn.dataset.subcategoria;
+                    estadoApp.nuevoSubsub = { proc: '', valor: '' };
+                    renderSubsub('form', btn.dataset.subcategoria);
+                });
+            });
+        }
+
+        // Configurar controles del modal de edición
+        let modalConfigurado = false;
+        function configurarControlesModal() {
+            if (modalConfigurado) return;
+            modalConfigurado = true;
+            // Turno en modal
+            document.querySelectorAll('.edit-turno-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    document.querySelectorAll('.edit-turno-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    document.getElementById('editTurno').value = btn.dataset.turno;
+                });
+            });
+
+            // Categoría en modal
+            document.querySelectorAll('.edit-categoria-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    document.querySelectorAll('.edit-categoria-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    document.getElementById('editCategoria').value = btn.dataset.categoria;
+
+                    const subDiv = document.getElementById('editSubcategoriasAparatoDiv');
+                    const numPeticionDiv = document.getElementById('editNumeroPeticionDiv');
+
+                    if (btn.dataset.categoria === 'Aparato') {
+                        subDiv.style.display = 'block';
+                        numPeticionDiv.style.display = 'none';
+                    } else if (btn.dataset.categoria === 'Analítica') {
+                        subDiv.style.display = 'none';
+                        numPeticionDiv.style.display = 'block';
+                    } else {
+                        subDiv.style.display = 'none';
+                        numPeticionDiv.style.display = 'none';
+                    }
+
+                    // Limpiar selecciones anteriores
+                    document.querySelectorAll('.edit-subcategoria-btn').forEach(b => b.classList.remove('active'));
+                    document.getElementById('editSubcategoria').value = '';
+                    estadoApp.editSubsub = { proc: '', valor: '' };
+                    renderSubsub('edit', '');
+                });
+            });
+
+            // Subcategoría en modal
+            document.querySelectorAll('.edit-subcategoria-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    document.querySelectorAll('.edit-subcategoria-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    document.getElementById('editSubcategoria').value = btn.dataset.subcategoria;
+                    estadoApp.editSubsub = { proc: '', valor: '' };
+                    renderSubsub('edit', btn.dataset.subcategoria);
+                });
+            });
+        }
+
+        // Sincronización en tiempo real con Firestore
+        function sincronizarDatosNube() {
+            if (desuscribirNube) desuscribirNube();
+            desuscribirNube = db.collection('incidencias').onSnapshot({ includeMetadataChanges: true }, (snapshot) => {
+                estadoApp.incidencias = []; estadoApp.papelera = [];
+                snapshot.forEach((doc) => {
+                    const o = { id: doc.id, ...doc.data() };
+                    (o.eliminado ? estadoApp.papelera : estadoApp.incidencias).push(o);
+                });
+                const bs = document.querySelector('.banner-sync');
+                if (bs) bs.lastChild.textContent = !navigator.onLine ? ' Sin conexión: los cambios se guardarán al reconectar' : snapshot.metadata.hasPendingWrites ? ' Sincronizando cambios...' : ' Sincronización en tiempo real activa';
+                const configDiv = document.getElementById('firebaseConfig');
+                if(configDiv) {
+                    configDiv.innerHTML = '✅ Conectado a la nube correctamente';
+                    configDiv.className = 'config-section success';
+                }
+                renderizar();
+            }, (error) => {
+                console.error("Error al sincronizar con Firebase:", error);
+                const configDiv = document.getElementById('firebaseConfig');
+                if(configDiv) {
+                    configDiv.innerHTML = '❌ Error de conexión con la nube. Revisa las reglas de Firestore.';
+                }
+            });
+        }
+
+        // Guardar nueva incidencia
+        async function guardarIncidencia() {
+            const fecha = document.getElementById('fecha').value;
+            const turno = estadoApp.turnoSeleccionado;
+            const persona = (estadoApp.usuario && estadoApp.usuario.nombre) || '';
+            if (!persona) { abrirPerfil(true); return; }
+            const categoria = estadoApp.categoriaSeleccionada;
+            const subcategoria = estadoApp.subcategoriaSeleccionada;
+            const esAparato = categoria === 'Aparato' && !!subcategoria;
+            const subsubcategoria = esAparato ? estadoApp.nuevoSubsub.valor : '';
+            const procedimiento = esAparato && subcategoria === 'Cadena' ? estadoApp.nuevoSubsub.proc : '';
+            const numeroPeticion = categoria === 'Analítica' ? document.getElementById('numeroPeticion').value : null;
+            const descripcion = document.getElementById('descripcion').value;
+            const comentarios = document.getElementById('comentarios').value;
+
+            if (!fecha || !turno || !persona || !categoria || !descripcion) {
+                alert('Por favor, completa todos los campos obligatorios (Fecha, Turno, Persona, Categoría y Descripción).');
+                return;
+            }
+
+            const nuevaIncidencia = {
+                fecha,
+                turno,
+                persona,
+                categoria,
+                subcategoria: subcategoria || '',
+                subsubcategoria,
+                procedimiento,
+                numeroPeticion: numeroPeticion || '',
+                descripcion,
+                comentarios: comentarios || '',
+                estado: 'PENDIENTE',
+                creadoPor: persona,
+                historial: [{ f: new Date().toISOString(), u: persona, c: [{ k: 'Creada', a: '', b: '' }] }],
+                modificadoPor: '',
+                cerradoPor: '',
+                autorUid: estadoApp.usuario.uid,
+                autorEmail: estadoApp.usuario.email || '',
+                fechaCreacion: new Date().toISOString()
+            };
+
+            try {
+                db.collection('incidencias').add(nuevaIncidencia).catch(e => alert('Error al guardar la incidencia: ' + e.message));
+                document.getElementById('descripcion').value = '';
+                document.getElementById('comentarios').value = '';
+                document.getElementById('numeroPeticion').value = '';
+            } catch (error) {
+                alert('Error al guardar la incidencia: ' + error.message);
+            }
+        }
+
+        // ===== FILTROS DE CATEGORÍA / SUBCATEGORÍA / EQUIPO =====
+        function actualizarFiltroSubcategoria() {
+            const categoria = document.getElementById('filtroCategoria').value;
+            const subDiv = document.getElementById('filtroSubcategoriaDiv');
+            if (categoria === 'Aparato') {
+                subDiv.style.display = 'block';
+            } else {
+                subDiv.style.display = 'none';
+                document.getElementById('filtroSubcategoria').value = '';
+            }
+            actualizarFiltroSubsubcategoria();
+        }
+
+        function actualizarFiltroSubsubcategoria() {
+            const sub = document.getElementById('filtroSubcategoria').value;
+            const div = document.getElementById('filtroSubsubcategoriaDiv');
+            const select = document.getElementById('filtroSubsubcategoria');
+            const opciones = opcionesFiltroSubsub(sub);
+            select.innerHTML = '<option value="">Todos</option>' + opciones.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+            div.style.display = opciones.length ? 'block' : 'none';
+        }
+
+        // Renderizar lista y estadísticas
+        function renderizar() {
+            const lista = document.getElementById('incidenciasList');
+            if(!lista) return;
+            renderizarPopup();
+
+            const searchVal = document.getElementById('filtroSearch').value.toLowerCase();
+            const ordenVal = document.getElementById('filtroOrdenacion').value;
+            const estadoVal = document.getElementById('filtroEstado').value;
+            const categoriaVal = document.getElementById('filtroCategoria').value;
+            const subcategoriaVal = document.getElementById('filtroSubcategoria').value;
+            const subsubVal = document.getElementById('filtroSubsubcategoria').value;
+
+            let filtradas = estadoApp.incidencias.filter(inc => {
+                const matchSearch = [inc.descripcion, inc.persona, inc.comentarios, inc.numeroPeticion, inc.categoria, inc.subcategoria, etiquetaSubsub(inc), inc.creadoPor, inc.modificadoPor, inc.cerradoPor]
+                    .some(v => String(v || '').toLowerCase().includes(searchVal));
+                const matchEstado = estadoVal === "" || inc.estado === estadoVal;
+                const matchCategoria = categoriaVal === "" || normalizarCategoria(inc.categoria) === categoriaVal;
+                const matchSub = subcategoriaVal === "" || inc.subcategoria === subcategoriaVal;
+                const matchSubsub = subsubVal === "" || inc.subsubcategoria === subsubVal ||
+                    (inc.subcategoria === 'Cadena' && procedimientoDe(inc) === subsubVal);
+                const d = document.getElementById('filtroDesde').value, h = document.getElementById('filtroHasta').value;
+                const matchFecha = (!d || (inc.fecha || '') >= d) && (!h || (inc.fecha || '') <= h);
+                return matchSearch && matchEstado && matchCategoria && matchSub && matchSubsub && matchFecha;
+            });
+
+            filtradas.sort((a, b) => {
+                // Usar fechaCreacion (que siempre tiene timestamp con hora)
+                const fechaA = a.fechaCreacion || a.fecha;
+                const fechaB = b.fechaCreacion || b.fecha;
+                
+                // Convertir a números para comparación
+                const timestampA = new Date(fechaA).getTime() || 0;
+                const timestampB = new Date(fechaB).getTime() || 0;
+                
+                return ordenVal === 'reciente' ? timestampB - timestampA : timestampA - timestampB;
+            });
+
+            estadoApp.visibles = filtradas;
+            document.getElementById('statTotal').innerText = estadoApp.incidencias.length;
+            document.getElementById('statPendiente').innerText = estadoApp.incidencias.filter(i => i.estado === 'PENDIENTE').length;
+
+            if (filtradas.length === 0) {
+                lista.innerHTML = '<div class="loading" style="color:#666;">No hay incidencias registradas.</div>';
+                return;
+            }
+
+            const hayMas = filtradas.length > estadoApp.paginas * 50;
+            filtradas = filtradas.slice(0, estadoApp.paginas * 50);
+            document.getElementById('btnMas').style.display = hayMas ? 'block' : 'none';
+            let html = '';
+            filtradas.forEach(inc => {
+                const esCerrado = inc.estado === 'CERRADO';
+                const fechaFormateada = formatearFecha(inc.fecha);
+                const subsubTxt = etiquetaSubsub(inc);
+                const auditoria =
+                    (inc.creadoPor ? `<div class="tarjeta-auditoria">📌 Creada por: ${esc(inc.creadoPor)}</div>` : '') +
+                    (inc.modificadoPor ? `<div class="tarjeta-auditoria">✏️ Modificada por: ${esc(inc.modificadoPor)}</div>` : '') +
+                    (inc.cerradoPor ? `<div class="tarjeta-auditoria">✅ Cerrada por: ${esc(inc.cerradoPor)}</div>` : '');
+                html += `
+                    <div class="tarjeta-incidencia ${esCerrado ? 'cerrado' : ''}">
+                        <div class="tarjeta-select-container">
+                            <input type="checkbox" class="check-incidencia" value="${esc(inc.id)}">
+                        </div>
+                        <div class="tarjeta-header">
+                            <div>
+                                <span class="tarjeta-fecha">📅 ${esc(fechaFormateada)}</span>
+                                <span class="tarjeta-turno">(${esc(inc.turno)})</span>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 8px;">
+                            <span class="tarjeta-estado ${esCerrado ? 'estado-cerrado' : 'estado-pendiente'}">${esc(inc.estado)}</span>
+                        </div>
+                        <div class="tarjeta-persona">👤 Registrado por <strong>${esc(inc.persona)}</strong></div>
+                        <div>
+                            <span class="tarjeta-categoria">📌 ${esc(inc.categoria)}</span>
+                            ${inc.categoria === 'Aparato' && inc.subcategoria ? `<span class="tarjeta-subcategoria">⚙️ Subcategoría: ${esc(inc.subcategoria)}</span>` : ''}
+                            ${subsubTxt ? `<span class="tarjeta-subsubcategoria">🔹 ${esc(subsubTxt)}</span>` : ''}
+                            ${inc.categoria === 'Analítica' && inc.numeroPeticion ? `<span class="tarjeta-peticion">🔢 Nº Petición: ${esc(inc.numeroPeticion)}</span>` : ''}
+                        </div>
+                        <div class="tarjeta-descripcion"><strong>Incidencia:</strong> ${esc(inc.descripcion)}</div>
+                        ${inc.comentarios ? `<div class="tarjeta-comentarios">💬 <strong>Comentarios:</strong> ${esc(inc.comentarios)}</div>` : ''}
+                        ${auditoria}
+                        <div class="botones-accion">
+                            <button class="btn-small btn-edit" onclick="abrirModal('${esc(inc.id)}')">✏️ Editar / Estado</button>
+                            <button class="btn-small btn-delete" onclick="eliminarIncidencia('${esc(inc.id)}')">🗑️ Eliminar</button>
+                        </div>
+                    </div>
+                `;
+            });
+            lista.innerHTML = html;
+        }
+
+        // Selección masiva
+        function toggleSeleccionarTodo(masterCheckbox) {
+            const checkboxes = document.querySelectorAll('.check-incidencia');
+            checkboxes.forEach(cb => {
+                cb.checked = masterCheckbox.checked;
+            });
+        }
+
+        async function eliminarSeleccionadas() {
+            const checkboxesSeleccionados = document.querySelectorAll('.check-incidencia:checked');
+            if (checkboxesSeleccionados.length === 0) {
+                alert('Por favor, selecciona al menos una incidencia para eliminar.');
+                return;
+            }
+
+            if (confirm(`¿Estás seguro de que deseas eliminar las ${checkboxesSeleccionados.length} incidencias seleccionadas?`)) {
+                try {
+                    await enviarAPapelera(Array.from(checkboxesSeleccionados).map(cb => cb.value));
+                    document.getElementById('seleccionarTodo').checked = false;
+                } catch (error) {
+                    alert('Error al eliminar las incidencias: ' + error.message);
+                }
+            }
+        }
+
+        // NUEVA FUNCIÓN: Eliminar todas las incidencias de la base de datos
+        async function eliminarTodasLasIncidencias() {
+            if (estadoApp.incidencias.length === 0) {
+                alert('No hay incidencias registradas para eliminar.');
+                return;
+            }
+
+            const confirmacion1 = prompt(`⚠️ ADVERTENCIA: Estás a punto de borrar TODAS las ${estadoApp.incidencias.length} incidencias de la base de datos.\n\nEscribe la palabra "ELIMINAR" en mayúsculas para confirmar:`);
+            
+            if (confirmacion1 !== "ELIMINAR") {
+                alert('Operación cancelada. No se ha borrado ninguna incidencia.');
+                return;
+            }
+
+            try {
+                // Firestore permite batches de máximo 500 operaciones
+                const batchSize = 400;
+                const docs = await db.collection('incidencias').get();
+                
+                for (let i = 0; i < docs.size; i += batchSize) {
+                    const batch = db.batch();
+                    const chunk = docs.docs.slice(i, i + batchSize);
+                    chunk.forEach(docSnap => {
+                        batch.delete(docSnap.ref);
+                    });
+                    await batch.commit();
+                }
+
+                alert('✅ Todas las incidencias han sido eliminadas correctamente.');
+            } catch (error) {
+                alert('Error al eliminar todas las incidencias: ' + error.message);
+            }
+        }
+
+        // Funciones de Edición
+        function abrirModal(id) {
+            const inc = estadoApp.incidencias.find(i => i.id === id);
+            if (!inc) return;
+            estadoApp.incidenciaEnEdicion = inc;
+            inc.turno = normalizarTurno(inc.turno);
+            inc.categoria = normalizarCategoria(inc.categoria);
+            document.getElementById('editNumeroPeticion').value = inc.numeroPeticion || '';
+            document.getElementById('editSubcategoria').value = inc.subcategoria || '';
+            document.querySelectorAll('.edit-subcategoria-btn').forEach(b => b.classList.remove('active'));
+
+            // Cargar campos básicos
+            document.getElementById('editFecha').value = inc.fecha || '';
+            document.getElementById('editPersona').value = inc.persona || '';
+            document.getElementById('editDescripcion').value = inc.descripcion || '';
+            document.getElementById('editComentarios').value = inc.comentarios || '';
+            document.getElementById('editEstado').value = inc.estado || 'PENDIENTE';
+
+            // Cargar turno
+            const turnoBtn = document.querySelector(`.edit-turno-btn[data-turno="${inc.turno}"]`);
+            if (turnoBtn) {
+                document.querySelectorAll('.edit-turno-btn').forEach(b => b.classList.remove('active'));
+                turnoBtn.classList.add('active');
+            }
+            document.getElementById('editTurno').value = inc.turno || '';
+
+            // Cargar categoría y mostrar subcategorías si corresponde
+            const categoriaBtn = document.querySelector(`.edit-categoria-btn[data-categoria="${inc.categoria}"]`);
+            if (categoriaBtn) {
+                document.querySelectorAll('.edit-categoria-btn').forEach(b => b.classList.remove('active'));
+                categoriaBtn.classList.add('active');
+            }
+            document.getElementById('editCategoria').value = inc.categoria || '';
+
+            // Mostrar/ocultar subcategorías
+            const subDiv = document.getElementById('editSubcategoriasAparatoDiv');
+            const numPeticionDiv = document.getElementById('editNumeroPeticionDiv');
+            
+            if (inc.categoria === 'Aparato') {
+                subDiv.style.display = 'block';
+                numPeticionDiv.style.display = 'none';
+                
+                // Seleccionar subcategoría
+                const subBtn = document.querySelector(`.edit-subcategoria-btn[data-subcategoria="${inc.subcategoria}"]`);
+                if (subBtn) {
+                    document.querySelectorAll('.edit-subcategoria-btn').forEach(b => b.classList.remove('active'));
+                    subBtn.classList.add('active');
+                }
+                document.getElementById('editSubcategoria').value = inc.subcategoria || '';
+            } else if (inc.categoria === 'Analítica') {
+                subDiv.style.display = 'none';
+                numPeticionDiv.style.display = 'block';
+                document.getElementById('editNumeroPeticion').value = inc.numeroPeticion || '';
+            } else {
+                subDiv.style.display = 'none';
+                numPeticionDiv.style.display = 'none';
+            }
+
+            // Subsubcategorías
+            if (inc.categoria === 'Aparato') {
+                estadoApp.editSubsub = { proc: procedimientoDe(inc), valor: inc.subsubcategoria || '' };
+                renderSubsub('edit', inc.subcategoria);
+            } else {
+                estadoApp.editSubsub = { proc: '', valor: '' };
+                renderSubsub('edit', '');
+            }
+
+            document.getElementById('historialInfo').innerHTML = (inc.historial || []).slice().reverse().map(h =>
+                `${esc(new Date(h.f).toLocaleString('es-ES'))} · <strong>${esc(h.u)}</strong>: ` + (h.c || []).map(x => x.a === '' && x.b === '' ? esc(x.k) : `${esc(x.k)} «${esc(x.a)}» → «${esc(x.b)}»`).join('; ')).join('<br>') || 'Sin historial';
+            // Información de auditoría
+            document.getElementById('infoCreada').textContent = `Creada por: ${inc.creadoPor || inc.persona || 'Sistema'}`;
+            document.getElementById('infoModificada').textContent = inc.modificadoPor
+                ? `Modificada por: ${inc.modificadoPor}` : 'Nunca ha sido modificada';
+            const infoCerrada = document.getElementById('infoCerrada');
+            infoCerrada.style.display = inc.cerradoPor ? 'block' : 'none';
+            infoCerrada.textContent = inc.cerradoPor ? `Cerrada por: ${inc.cerradoPor}` : '';
+
+            document.getElementById('modalEdicion').classList.add('active');
+            configurarControlesModal();
+        }
+
+        function cerrarModal() {
+            document.getElementById('modalEdicion').classList.remove('active');
+            estadoApp.incidenciaEnEdicion = null;
+        }
+
+        async function guardarEdicion(e) {
+            e.preventDefault();
+            if (!estadoApp.incidenciaEnEdicion) return;
+
+            const id = estadoApp.incidenciaEnEdicion.id;
+            const fecha = document.getElementById('editFecha').value;
+            const turno = document.getElementById('editTurno').value;
+            const persona = document.getElementById('editPersona').value;
+            const categoria = document.getElementById('editCategoria').value;
+            const subcategoria = document.getElementById('editSubcategoria').value;
+            const numeroPeticionRaw = document.getElementById('editNumeroPeticion').value;
+            const descripcion = document.getElementById('editDescripcion').value;
+            const comentarios = document.getElementById('editComentarios').value;
+            const estado = document.getElementById('editEstado').value;
+            const esAparato = categoria === 'Aparato' && !!subcategoria;
+            const subsubcategoria = esAparato ? estadoApp.editSubsub.valor : '';
+            const procedimiento = esAparato && subcategoria === 'Cadena' ? estadoApp.editSubsub.proc : '';
+
+            // Validar campos obligatorios
+            if (!fecha || !turno || !persona || !categoria || !descripcion) {
+                alert('Por favor, completa todos los campos obligatorios.');
+                return;
+            }
+
+                        const numeroPeticion = numeroPeticionRaw;
+            const subcategoriaFinal = subcategoria;
+
+            // Solo se recalcula la fecha de ordenación si cambia el día o el turno
+            const orig = estadoApp.incidenciaEnEdicion;
+            const cambioFechaTurno = fecha !== orig.fecha || turno !== orig.turno;
+            const nuevaFechaCreacion = cambioFechaTurno
+                ? `${fecha}T${horaPorTurno(turno)}`
+                : (orig.fechaCreacion || `${fecha}T${horaPorTurno(turno)}`);
+
+            // Auditoría: quién modifica y, si pasa a CERRADO, quién lo cierra
+            const autor = (estadoApp.usuario && estadoApp.usuario.nombre) || '';
+            const auditoria = { modificadoPor: autor, ultimaModificacion: new Date().toISOString() };
+            const cambios = diffCampos(orig, { fecha, turno, persona, categoria, subcategoria: subcategoriaFinal, subsubcategoria, procedimiento, numeroPeticion, descripcion, comentarios, estado });
+            if (cambios.length) auditoria.historial = firebase.firestore.FieldValue.arrayUnion({ f: new Date().toISOString(), u: autor, c: cambios });
+            if (estado === 'CERRADO' && orig.estado !== 'CERRADO') {
+                auditoria.cerradoPor = autor;
+                auditoria.fechaCierre = new Date().toISOString();
+            }
+
+            try {
+                db.collection('incidencias').doc(id).update({
+                    ...auditoria,
+                    fecha,
+                    turno,
+                    persona,
+                    categoria,
+                    subcategoria: subcategoriaFinal,
+                    subsubcategoria,
+                    procedimiento,
+                    numeroPeticion: numeroPeticion,
+                    descripcion,
+                    comentarios,
+                    estado,
+                    fechaCreacion: nuevaFechaCreacion
+                }).catch(e => alert('Error al actualizar: ' + e.message));
+                cerrarModal();
+            } catch (error) {
+                alert('Error al actualizar: ' + error.message);
+            }
+        }
+
+        async function eliminarIncidencia(id) {
+            if (confirm('¿Estás seguro de que deseas eliminar esta incidencia?')) {
+                try {
+                    await enviarAPapelera([id]);
+                } catch (error) {
+                    alert('Error al eliminar: ' + error.message);
+                }
+            }
+        }
+
+        // Exportar a Excel
+        function exportarExcel(lista) {
+            lista = Array.isArray(lista) ? lista : estadoApp.incidencias;
+            if (lista.length === 0) {
+                alert('No hay incidencias para exportar.');
+                return;
+            }
+            const datosExportar = lista.map(i => ({
+                Fecha: i.fecha,
+                Turno: i.turno,
+                Persona: i.persona,
+                Categoría: i.categoria,
+                Subcategoría: i.subcategoria || '',
+                Subsubcategoría: i.subsubcategoria || '',
+                Procedimiento: i.procedimiento || '',
+                'Nº Petición': i.numeroPeticion || '',
+                Descripción: i.descripcion,
+                Comentarios: i.comentarios || '',
+                Estado: i.estado,
+                'Creada por': i.creadoPor || '',
+                'Modificada por': i.modificadoPor || '',
+                'Cerrada por': i.cerradoPor || ''
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(datosExportar);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Incidencias");
+            XLSX.writeFile(workbook, "Parte_Guardias_Urgencias.xlsx");
+        }
+
+        // Importar desde Excel
+        async function importarExcel(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const input = event.target;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
+
+                    if (json.length === 0) {
+                        alert('El archivo Excel está vacío.');
+                        return;
+                    }
+
+                    // Clave para detectar duplicados (por si se reimporta el mismo archivo)
+                    const clave = o => [o.fecha, o.turno, o.persona, o.categoria, o.descripcion]
+                        .map(v => String(v || '').trim().toLowerCase()).join('|');
+                    const existentes = new Set(estadoApp.incidencias.map(clave));
+
+                    const nuevas = [];
+                    let duplicadas = 0, corregidas = 0;
+                    json.forEach(row => {
+                        const fecha = normalizarFecha(row.Fecha);
+                        let turno = normalizarTurno(String(row.Turno || '').trim());
+                        let categoria = normalizarCategoria(String(row.Categoría || '').trim());
+                        let estado = String(row.Estado || '').trim().toUpperCase();
+                        if (!TURNOS.includes(turno)) { turno = 'Mañana'; corregidas++; }
+                        if (!CATEGORIAS.includes(categoria)) { categoria = 'Otro'; corregidas++; }
+                        if (!ESTADOS.includes(estado)) { estado = 'PENDIENTE'; }
+
+                        const inc = {
+                            fecha,
+                            turno,
+                            persona: String(row.Persona || 'Otro'),
+                            categoria,
+                            subcategoria: String(row.Subcategoría || ''),
+                            subsubcategoria: String(row['Subsubcategoría'] || ''),
+                            procedimiento: String(row.Procedimiento || ''),
+                            numeroPeticion: String(row['Nº Petición'] || ''),
+                            descripcion: String(row.Descripción || 'Importado de Excel'),
+                            comentarios: String(row.Comentarios || ''),
+                            estado,
+                            fechaCreacion: `${fecha}T${horaPorTurno(turno)}`,
+                            creadoPor: String(row['Creada por'] || 'Importación'),
+                            modificadoPor: String(row['Modificada por'] || ''),
+                            cerradoPor: String(row['Cerrada por'] || '')
+                        };
+                        const k = clave(inc);
+                        if (existentes.has(k)) { duplicadas++; return; }
+                        existentes.add(k);
+                        nuevas.push(inc);
+                    });
+
+                    if (nuevas.length === 0) {
+                        alert(`No se ha importado nada: las ${duplicadas} filas ya existían.`);
+                        return;
+                    }
+
+                    await ejecutarEnLotes(nuevas, (batch, inc) => {
+                        batch.set(db.collection('incidencias').doc(), inc);
+                    });
+
+                    const banner = document.getElementById('bannerImport');
+                    if (banner) {
+                        banner.style.display = 'block';
+                        setTimeout(() => { banner.style.display = 'none'; }, 4000);
+                    }
+                    if (duplicadas > 0 || corregidas > 0) {
+                        alert(`Importadas ${nuevas.length} incidencias.\nOmitidas por duplicadas: ${duplicadas}.\nValores de turno/categoría corregidos: ${corregidas}.`);
+                    }
+                } catch (error) {
+                    alert('Error al procesar el archivo Excel: ' + error.message);
+                }
+                input.value = '';
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // ===== NUEVAS FUNCIONES =====
+        const CAMPOS = { fecha: 'Fecha', turno: 'Turno', persona: 'Persona', categoria: 'Categoría', subcategoria: 'Subcategoría', subsubcategoria: 'Equipo/tipo', procedimiento: 'Procedimiento', numeroPeticion: 'Nº petición', descripcion: 'Descripción', comentarios: 'Comentarios', estado: 'Estado' };
+        function diffCampos(a, b) {
+            return Object.keys(CAMPOS).filter(k => String(a[k] || '') !== String(b[k] || '')).map(k => ({ k: CAMPOS[k], a: String(a[k] || '').slice(0, 80), b: String(b[k] || '').slice(0, 80) }));
+        }
+
+        // Turno y fecha según la hora (ajusta las horas si vuestros turnos son otros)
+        function turnoAutomatico() {
+            const n = new Date(), h = n.getHours(), finde = [0, 6].includes(n.getDay());
+            let turno = h >= 22 || h < 8 ? 'Noche' : h < 15 ? 'Mañana' : 'Tarde';
+            if (finde) turno = h >= 20 || h < 8 ? 'Finde Noche' : 'Finde Mañana';
+            if (h < 8) { const ayer = new Date(n); ayer.setDate(n.getDate() - 1); document.getElementById('fecha').value = fechaLocalISO(ayer); }
+            const b = document.querySelector(`.turno-btn[data-turno="${turno}"]`); if (b) b.click();
+        }
+
+        const PLANTILLAS = {
+            'Aparato': ['Reactivo agotado', 'Error de calibración', 'Control de calidad fuera de rango', 'Atasco de muestras', 'Reinicio del equipo'],
+            'Analítica': ['Resultado discordante', 'Muestra hemolizada', 'Muestra insuficiente', 'Se solicita repetición'],
+            'Informática': ['Sin comunicación con el LIS', 'Fallo de impresora/etiquetas', 'Equipo bloqueado'],
+            'Mantenimiento/Giroa': ['Avería: se avisa a Giroa', 'Fallo de climatización']
+        };
+        function renderPlantillas() {
+            document.getElementById('plantillas').innerHTML = (PLANTILLAS[estadoApp.categoriaSeleccionada] || []).map(t => `<button type="button" class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+        }
+        document.addEventListener('click', e => {
+            const c = e.target.closest('.categoria-btn'); if (c) setTimeout(renderPlantillas, 0);
+            const t = e.target.closest('.chip'); if (t) { const d = document.getElementById('descripcion'); d.value = (d.value ? d.value.trim() + '. ' : '') + t.dataset.t; d.focus(); }
+        });
+        document.querySelector('.filtros-header').addEventListener('input', () => { estadoApp.paginas = 1; }, true);
+
+        // ===== PAPELERA =====
+        function enviarAPapelera(ids) {
+            const u = (estadoApp.usuario && estadoApp.usuario.nombre) || '';
+            const ent = firebase.firestore.FieldValue.arrayUnion({ f: new Date().toISOString(), u, c: [{ k: 'Enviada a la papelera', a: '', b: '' }] });
+            return ejecutarEnLotes(ids, (batch, id) => batch.update(db.collection('incidencias').doc(id), { eliminado: true, eliminadoPor: u, fechaEliminacion: new Date().toISOString(), historial: ent }))
+                .catch(e => alert('Error al eliminar: ' + e.message));
+        }
+        function abrirPapelera() { document.getElementById('papeleraModal').classList.add('active'); renderPapelera(); }
+        function renderPapelera() {
+            const l = estadoApp.papelera.slice().sort((a, b) => String(b.fechaEliminacion).localeCompare(String(a.fechaEliminacion)));
+            document.getElementById('papeleraBody').innerHTML = (l.length ? l.map(i => `<div class="fila-pap"><strong>${esc(formatearFecha(i.fecha))} · ${esc(i.turno)} · ${esc(i.categoria)}</strong><br>${esc((i.descripcion || '').slice(0, 120))}<br><small>Eliminada por ${esc(i.eliminadoPor || '?')}</small>
+                <div class="botones-accion"><button class="btn-small btn-edit" onclick="restaurar('${esc(i.id)}')">↩️ Restaurar</button>${esAdmin() ? `<button class="btn-small btn-delete" onclick="borrarDefinitivo(['${esc(i.id)}'])">Eliminar definitivamente</button>` : ''}</div></div>`).join('') : '<div class="loading">La papelera está vacía</div>')
+                + (l.length && esAdmin() ? `<button class="btn btn-danger" style="width:100%;margin-top:10px" onclick="borrarDefinitivo(estadoApp.papelera.map(i=>i.id))">Vaciar papelera</button>` : '');
+        }
+        function restaurar(id) {
+            const u = (estadoApp.usuario && estadoApp.usuario.nombre) || '';
+            db.collection('incidencias').doc(id).update({ eliminado: false, historial: firebase.firestore.FieldValue.arrayUnion({ f: new Date().toISOString(), u, c: [{ k: 'Restaurada', a: '', b: '' }] }) }).then(renderPapelera);
+        }
+        async function borrarDefinitivo(ids) {
+            if (!esAdmin() || !ids.length || !confirm(`¿Eliminar definitivamente ${ids.length} incidencia(s)? No se puede deshacer.`)) return;
+            await ejecutarEnLotes(ids, (batch, id) => batch.delete(db.collection('incidencias').doc(id)));
+            renderPapelera();
+        }
+        async function eliminarTodasLasIncidencias() {
+            if (!esAdmin()) return;
+            if (!estadoApp.incidencias.length) { alert('No hay incidencias para eliminar.'); return; }
+            if (prompt(`⚠️ Se enviarán a la papelera las ${estadoApp.incidencias.length} incidencias.\n\nEscribe "ELIMINAR" para confirmar:`) !== 'ELIMINAR') return;
+            enviarAPapelera(estadoApp.incidencias.map(i => i.id));
+        }
+        setInterval(() => { if (document.getElementById('papeleraModal').classList.contains('active')) renderPapelera(); }, 3000);
+
+        // ===== ESTADÍSTICAS Y TIEMPO DE RESOLUCIÓN =====
+        function abrirStats() { document.getElementById('statsModal').classList.add('active'); renderStats(); }
+        function barras(titulo, mapa, fmt) {
+            const e = Object.entries(mapa).sort((a, b) => b[1] - a[1]).slice(0, 12), max = Math.max(1, ...e.map(x => x[1]));
+            return `<div class="stat-sec">${esc(titulo)}</div>` + (e.map(([k, v]) => `<div class="bar-fila"><span title="${esc(k)}">${esc(k)}</span><i style="width:${Math.round(v / max * 55)}%"></i><b>${fmt ? fmt(v) : v}</b></div>`).join('') || '<small>Sin datos</small>');
+        }
+        function renderStats() {
+            const dias = +document.getElementById('statsPeriodo').value, lim = dias ? fechaLocalISO(new Date(Date.now() - dias * 864e5)) : '';
+            const L = estadoApp.incidencias.filter(i => !lim || (i.fecha || '') >= lim);
+            const cuenta = f => L.reduce((m, i) => { const k = f(i); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+            const horas = i => (new Date(i.fechaCierre) - new Date(i.fechaCreacion)) / 36e5;
+            const cerr = L.filter(i => i.fechaCierre && horas(i) >= 0), med = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+            const hs = cerr.map(horas).sort((a, b) => a - b), mediana = hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+            const porCat = {}; cerr.forEach(i => { const k = i.categoria + (i.subcategoria ? ' / ' + i.subcategoria : ''); (porCat[k] = porCat[k] || []).push(horas(i)); });
+            const tiempos = Object.fromEntries(Object.entries(porCat).map(([k, a]) => [k, med(a)]));
+            document.getElementById('statsBody').innerHTML =
+                `<div class="stats"><div class="stat-box"><span class="stat-number">${L.length}</span><span class="stat-label">Incidencias</span></div><div class="stat-box"><span class="stat-number">${L.filter(i => i.estado !== 'CERRADO').length}</span><span class="stat-label">Pendientes</span></div></div>` +
+                barras('Por mes', cuenta(i => (i.fecha || '').slice(0, 7))) + barras('Por categoría', cuenta(i => normalizarCategoria(i.categoria))) + barras('Por turno', cuenta(i => normalizarTurno(i.turno))) +
+                barras('Aparatos y equipos', cuenta(i => i.categoria === 'Aparato' && i.subcategoria ? i.subcategoria + (etiquetaSubsub(i) ? ' · ' + etiquetaSubsub(i) : '') : '')) +
+                `<div class="stat-sec">Tiempo de resolución</div><small>Media ${med(hs).toFixed(1)} h · mediana ${mediana.toFixed(1)} h (${hs.length} cerradas con fecha de cierre; la hora de apertura es la del turno, así que es aproximada)</small>` + barras('Media (h) por categoría', tiempos, v => v.toFixed(1));
+        }
+
+        // ===== RELEVO DE GUARDIA =====
+        function abrirRelevo() {
+            const ahora = Date.now(), p = estadoApp.incidencias.filter(i => i.estado !== 'CERRADO').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+            const u = estadoApp.incidencias.filter(i => ahora - new Date(i.fechaCreacion || i.fecha).getTime() <= 864e5).sort((a, b) => String(b.fechaCreacion).localeCompare(String(a.fechaCreacion)));
+            const fila = i => `<div class="fila-pap"><strong>${esc(formatearFecha(i.fecha))} · ${esc(i.turno)} · ${esc(i.categoria)}${i.subcategoria ? ' / ' + esc(i.subcategoria) : ''}${etiquetaSubsub(i) ? ' / ' + esc(etiquetaSubsub(i)) : ''}</strong> — ${esc(i.estado)}<br>${esc(i.descripcion)}${i.comentarios ? '<br><em>' + esc(i.comentarios) + '</em>' : ''}<br><small>${esc(i.persona)}</small></div>`;
+            document.getElementById('relevoBody').innerHTML = `<small>Generado el ${new Date().toLocaleString('es-ES')} por ${esc((estadoApp.usuario && estadoApp.usuario.nombre) || '')}</small>
+                <div class="stat-sec">Pendientes (${p.length})</div>${p.map(fila).join('') || '<small>Ninguna</small>'}<div class="stat-sec">Registradas en las últimas 24 h (${u.length})</div>${u.map(fila).join('') || '<small>Ninguna</small>'}`;
+            document.getElementById('relevoModal').classList.add('active');
+        }
+        function imprimirRelevo() {
+            document.body.classList.add('print-relevo');
+            window.addEventListener('afterprint', () => document.body.classList.remove('print-relevo'), { once: true });
+            window.print();
+        }
+    </script>
+</body>
+</html>
